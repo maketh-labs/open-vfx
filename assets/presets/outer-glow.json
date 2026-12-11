@@ -1,0 +1,40 @@
+{
+  "app": "openvfx",
+  "version": 4.1,
+  "presetName": "outer-glow",
+  "use": "sprite",
+  "nodes": [
+    { "id": 1, "type": "shape", "x": 0, "y": 70, "params": { "type": "poly", "sides": 5, "size": 0.47 } },
+    {
+      "id": 2, "type": "group", "x": 230, "y": 70, "params": { "radius": 0.12, "falloff": 2, "strength": 0.85 },
+      "group": {
+        "name": "Outer Glow",
+        "nodes": [
+          { "id": 1, "type": "groupIn", "x": 0, "y": 12, "params": { "index": 0, "name": "Source" } },
+          { "id": 2, "type": "outline", "x": 220, "y": 120, "params": { "source": "alpha", "width": 0, "keepFill": true, "fillTone": 1 } },
+          { "id": 3, "type": "distance", "x": 440, "y": 120, "params": { "side": "outer", "output": "glow", "dist": 0.12, "curve": 2 } },
+          { "id": 4, "type": "uniformColor", "x": 440, "y": 240, "params": { "color": "#8cbcff" } },
+          { "id": 5, "type": "setAlpha", "x": 660, "y": 120, "params": { "gain": 0.85 } },
+          { "id": 6, "type": "blend", "x": 880, "y": 12, "params": { "color": true, "mode": "normal" } },
+          { "id": 7, "type": "groupOut", "x": 1100, "y": 12, "params": {} }
+        ],
+        "links": [
+          { "from": 1, "to": 2, "toPort": 0 },
+          { "from": 2, "to": 3, "toPort": 0 },
+          { "from": 3, "to": 5, "toPort": 1 },
+          { "from": 4, "to": 5, "toPort": 0 },
+          { "from": 1, "to": 6, "toPort": 0 },
+          { "from": 5, "to": 6, "toPort": 1 },
+          { "from": 6, "to": 7, "toPort": 0 }
+        ],
+        "exposed": [
+          { "key": "radius", "label": "Radius", "kind": "f", "def": 0.12, "min": 0.01, "max": 0.5, "targets": [{ "id": 3, "param": "dist" }] },
+          { "key": "falloff", "label": "Falloff", "kind": "f", "def": 2, "min": 0.1, "max": 6, "targets": [{ "id": 3, "param": "curve" }] },
+          { "key": "strength", "label": "Strength", "kind": "f", "def": 0.85, "min": 0, "max": 2, "targets": [{ "id": 5, "param": "gain" }] }
+        ]
+      }
+    },
+    { "id": 3, "type": "output", "x": 460, "y": 70, "params": {} }
+  ],
+  "links": [{ "from": 1, "to": 2, "toPort": 0 }, { "from": 2, "to": 3, "toPort": 0 }]
+}

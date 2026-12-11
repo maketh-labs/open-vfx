@@ -1,0 +1,93 @@
+{
+  "app": "openvfx",
+  "version": 4.1,
+  "presetName": "layer-mix",
+  "use": "sprite",
+  "frameBorder": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "group",
+      "x": 0,
+      "y": 30,
+      "params": {},
+      "group": {
+        "name": "Layer Mixer",
+        "nodes": [
+          {
+            "id": 1,
+            "type": "groupIn",
+            "x": 0,
+            "y": 0,
+            "params": {
+              "index": 0,
+              "name": "Under",
+              "fallback": "black"
+            }
+          },
+          {
+            "id": 2,
+            "type": "groupIn",
+            "x": 0,
+            "y": 135,
+            "params": {
+              "index": 1,
+              "name": "Over",
+              "fallback": "gray"
+            }
+          },
+          {
+            "id": 3,
+            "type": "blend",
+            "x": 240,
+            "y": 40,
+            "params": {
+              "opacity": 0.5,
+              "mode": "add"
+            }
+          },
+          {
+            "id": 4,
+            "type": "groupOut",
+            "x": 450,
+            "y": 40,
+            "params": {}
+          }
+        ],
+        "links": [
+          {
+            "from": 1,
+            "to": 3,
+            "toPort": 0
+          },
+          {
+            "from": 2,
+            "to": 3,
+            "toPort": 1
+          },
+          {
+            "from": 3,
+            "to": 4,
+            "toPort": 0
+          }
+        ],
+        "paramLinks": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "output",
+      "x": 225,
+      "y": 30,
+      "params": {}
+    }
+  ],
+  "links": [
+    {
+      "from": 1,
+      "to": 2,
+      "toPort": 0
+    }
+  ],
+  "paramLinks": []
+}

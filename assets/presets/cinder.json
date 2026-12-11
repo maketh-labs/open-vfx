@@ -1,0 +1,62 @@
+{
+  "app": "openvfx",
+  "version": 4.1,
+  "presetName": "cinder",
+  "use": "sprite",
+  "frameBorder": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "cells",
+      "x": 0,
+      "y": 30,
+      "params": {
+        "scale": 9,
+        "seed": 37
+      }
+    },
+    {
+      "id": 2,
+      "type": "invert",
+      "x": 225,
+      "y": 30,
+      "params": {}
+    },
+    {
+      "id": 3,
+      "type": "gradientMap",
+      "x": 450,
+      "y": 30,
+      "params": {
+        "ramp": "rgb|0,0.07,0.015,0.04;0.24,0.64,0.04,0.12;0.64,1,0.42,0.08;1,1,0.94,0.66|0,0;0.22,0.2;0.55,0.85;1,1",
+        "inWhite": 1,
+        "alphaGain": 1
+      }
+    },
+    {
+      "id": 4,
+      "type": "output",
+      "x": 675,
+      "y": 30,
+      "params": {}
+    }
+  ],
+  "links": [
+    {
+      "from": 1,
+      "to": 2,
+      "toPort": 0
+    },
+    {
+      "from": 2,
+      "to": 3,
+      "toPort": 0
+    },
+    {
+      "from": 3,
+      "to": 4,
+      "toPort": 0
+    }
+  ],
+  "paramLinks": []
+}

@@ -1,0 +1,54 @@
+{
+  "app": "openvfx",
+  "version": 4.1,
+  "presetName": "beacon",
+  "use": "sprite",
+  "frameBorder": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "shape",
+      "x": 0,
+      "y": 30,
+      "params": {
+        "type": "star",
+        "sides": 6,
+        "size": 0.36,
+        "concave": 0.72,
+        "rot": 12,
+        "soft": 0.012
+      }
+    },
+    {
+      "id": 2,
+      "type": "gradientMap",
+      "x": 225,
+      "y": 30,
+      "params": {
+        "ramp": "rgb|0,0.03,0.01,0.09;0.38,0.34,0.09,0.88;0.72,0.12,0.83,1;1,0.94,1,1|0,0;0.22,0.2;0.55,0.85;1,1",
+        "inWhite": 1,
+        "alphaGain": 1
+      }
+    },
+    {
+      "id": 3,
+      "type": "output",
+      "x": 450,
+      "y": 30,
+      "params": {}
+    }
+  ],
+  "links": [
+    {
+      "from": 1,
+      "to": 2,
+      "toPort": 0
+    },
+    {
+      "from": 2,
+      "to": 3,
+      "toPort": 0
+    }
+  ],
+  "paramLinks": []
+}

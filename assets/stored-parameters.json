@@ -1,0 +1,114 @@
+{
+  "blend": {
+    "color": {
+      "default": false
+    },
+    "maskOn": {
+      "default": false
+    }
+  },
+  "bezierShape": {
+    "geometryVersion": {
+      "default": 1,
+      "min": 1,
+      "max": 1
+    },
+    "corners": {
+      "default": "sharp",
+      "options": [
+        {
+          "value": "sharp"
+        },
+        {
+          "value": "round"
+        }
+      ]
+    }
+  },
+  "pathScatter": {
+    "anchorFocus": {
+      "default": 0,
+      "min": 0,
+      "max": 100
+    },
+    "angle": {
+      "default": 0,
+      "min": -180,
+      "max": 180
+    },
+    "angleMirror": {
+      "default": false
+    },
+    "angleSpread": {
+      "default": 0,
+      "min": 0,
+      "max": 180
+    },
+    "direction": {
+      "default": "out",
+      "options": [
+        {
+          "value": "out"
+        },
+        {
+          "value": "in"
+        },
+        {
+          "value": "both"
+        }
+      ]
+    },
+    "flightAngle": {
+      "default": 0,
+      "min": -180,
+      "max": 180
+    },
+    "flyDirection": {
+      "default": "fixed",
+      "options": [
+        {
+          "value": "fixed"
+        },
+        {
+          "value": "normal"
+        },
+        {
+          "value": "path"
+        }
+      ],
+      "legacyOptions": [
+        "up",
+        "right",
+        "left",
+        "down"
+      ]
+    },
+    "particleSize": {
+      "default": 2.5
+    },
+    "pathMode": {
+      "default": "follow",
+      "options": [
+        {
+          "value": "follow"
+        },
+        {
+          "value": "emit"
+        },
+        {
+          "value": "legacy"
+        }
+      ]
+    },
+    "speed": {
+      "default": 0.2,
+      "min": 0,
+      "max": 1
+    },
+    "travel": {
+      "default": 36,
+      "min": 0,
+      "max": 200
+    }
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "app": "openvfx",
+  "version": 4.1,
+  "presetName": "corona",
+  "use": "sprite",
+  "frameBorder": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "shape",
+      "x": 0,
+      "y": 30,
+      "params": {
+        "type": "ring",
+        "size": 0.33,
+        "width": 0.07,
+        "soft": 0.035
+      }
+    },
+    {
+      "id": 2,
+      "type": "gradientMap",
+      "x": 225,
+      "y": 30,
+      "params": {
+        "ramp": "rgb|0,0.03,0.01,0.09;0.38,0.34,0.09,0.88;0.72,0.12,0.83,1;1,0.94,1,1|0,0;0.22,0.2;0.55,0.85;1,1",
+        "inWhite": 1,
+        "alphaGain": 1
+      }
+    },
+    {
+      "id": 3,
+      "type": "output",
+      "x": 450,
+      "y": 30,
+      "params": {}
+    },
+    {
+      "id": 20,
+      "type": "time",
+      "x": -20,
+      "y": 250,
+      "params": {
+        "t": 0.35
+      }
+    }
+  ],
+  "links": [
+    {
+      "from": 1,
+      "to": 2,
+      "toPort": 0
+    },
+    {
+      "from": 2,
+      "to": 3,
+      "toPort": 0
+    }
+  ],
+  "paramLinks": [
+    {
+      "from": 20,
+      "to": 1,
+      "param": "size",
+      "pmin": 0.16,
+      "pmax": 0.45
+    }
+  ]
+}

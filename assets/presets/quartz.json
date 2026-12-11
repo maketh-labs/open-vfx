@@ -1,0 +1,71 @@
+{
+  "app": "openvfx",
+  "version": 4.1,
+  "presetName": "quartz",
+  "use": "sprite",
+  "frameBorder": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "shape",
+      "x": 0,
+      "y": 30,
+      "params": {
+        "type": "polygon",
+        "sides": 4,
+        "rot": 24,
+        "size": 0.41,
+        "aspect": 0.67,
+        "soft": 0.014
+      }
+    },
+    {
+      "id": 2,
+      "type": "gradientMap",
+      "x": 225,
+      "y": 30,
+      "params": {
+        "ramp": "rgb|0,0.01,0.04,0.09;0.48,0.05,0.31,0.73;0.8,0.12,0.94,0.78;1,0.95,1,1|0,0;0.22,0.2;0.55,0.85;1,1",
+        "inWhite": 1,
+        "alphaGain": 1
+      }
+    },
+    {
+      "id": 3,
+      "type": "output",
+      "x": 450,
+      "y": 30,
+      "params": {}
+    },
+    {
+      "id": 20,
+      "type": "time",
+      "x": -20,
+      "y": 250,
+      "params": {
+        "t": 0.35
+      }
+    }
+  ],
+  "links": [
+    {
+      "from": 1,
+      "to": 2,
+      "toPort": 0
+    },
+    {
+      "from": 2,
+      "to": 3,
+      "toPort": 0
+    }
+  ],
+  "paramLinks": [
+    {
+      "from": 20,
+      "to": 1,
+      "param": "rot",
+      "pmin": 0,
+      "pmax": 90
+    }
+  ]
+}

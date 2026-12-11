@@ -1,0 +1,20 @@
+{
+  "name": "openvfx",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Native OpenVFX command-line renderer",
+  "bin": {
+    "openvfx": "native/openvfx.exe"
+  },
+  "files": [
+    "src",
+    "assets",
+    "Cargo.toml",
+    "Cargo.lock",
+    "native/openvfx.exe"
+  ],
+  "scripts": {
+    "prepare": "node -e \"const fs=require('node:fs'); fs.mkdirSync('native',{recursive:true}); if(!fs.existsSync('native/openvfx.exe')) fs.writeFileSync('native/openvfx.exe','echo Enable npm install scripts to build OpenVFX >&2\\nexit 1\\n')\"",
+    "install": "cargo build --locked --release --bin openvfx --target-dir native/cargo-build && node -e \"const fs=require('node:fs'); const build='native/cargo-build'; const exe=process.platform==='win32'?'openvfx.exe':'openvfx'; fs.renameSync(build+'/release/'+exe,'native/openvfx.exe'); fs.rmSync(build,{recursive:true,force:true})\""
+  }
+}

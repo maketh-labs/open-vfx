@@ -1,0 +1,20 @@
+[package]
+name = "openvfx"
+version = "0.3.0"
+publish = false
+edition = "2021"
+rust-version = "1.95"
+description = "Render procedural effect graphs to PNG textures and sprite sheets"
+repository = "https://github.com/maketh-labs/open-vfx"
+include = ["src/**", "assets/**", "tests/**", "Cargo.*", "README.md"]
+
+[dependencies]
+base64 = "0.22"
+png = "0.17"
+ferrigura-jsmath = "0.11"
+jpeg-decoder = { version = "0.3", default-features = false }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+tempfile = "3"
+
+[profile.release]
+strip = true

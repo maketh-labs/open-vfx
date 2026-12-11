@@ -1,0 +1,114 @@
+[
+  {
+    "id": "corona",
+    "name": "Corona Pulse",
+    "category": "Rings & Symbols",
+    "tags": [
+      "halo",
+      "pulse"
+    ],
+    "animated": true
+  },
+  {
+    "id": "ember",
+    "name": "Ember Core",
+    "category": "Fire & Energy",
+    "tags": [
+      "ember",
+      "light"
+    ],
+    "animated": false
+  },
+  {
+    "id": "signal",
+    "name": "Signal Sweep",
+    "category": "Lightning & Light",
+    "tags": [
+      "signal",
+      "band"
+    ],
+    "animated": false
+  },
+  {
+    "id": "quartz",
+    "name": "Quartz Flash",
+    "category": "Impact",
+    "tags": [
+      "gem",
+      "flash"
+    ],
+    "animated": true
+  },
+  {
+    "id": "orbit",
+    "name": "Orbital Gate",
+    "category": "Rings & Symbols",
+    "tags": [
+      "ring",
+      "orbit"
+    ],
+    "animated": false
+  },
+  {
+    "id": "silk",
+    "name": "Silk Current",
+    "category": "Surface & Atmosphere",
+    "tags": [
+      "current",
+      "noise"
+    ],
+    "animated": false
+  },
+  {
+    "id": "cinder",
+    "name": "Cinder Field",
+    "category": "Fire & Energy",
+    "tags": [
+      "cells",
+      "surface"
+    ],
+    "animated": false
+  },
+  {
+    "id": "beacon",
+    "name": "Beacon",
+    "category": "Lightning & Light",
+    "tags": [
+      "beacon",
+      "star"
+    ],
+    "animated": false
+  },
+  {
+    "id": "mist",
+    "name": "Tidal Mist",
+    "category": "Smoke",
+    "tags": [
+      "mist",
+      "cloud"
+    ],
+    "animated": false
+  },
+  {
+    "id": "layer-mix",
+    "name": "Layer Mixer",
+    "category": "Effects",
+    "tags": [
+      "group"
+    ],
+    "animated": false,
+    "kind": "template"
+  },
+  {
+    "id": "outer-glow",
+    "name": "Outer Glow",
+    "category": "Effects",
+    "tags": [
+      "group",
+      "glow",
+      "outline"
+    ],
+    "animated": false,
+    "kind": "template"
+  }
+]

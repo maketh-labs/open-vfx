@@ -1,0 +1,64 @@
+{
+  "app": "openvfx",
+  "version": 4.1,
+  "presetName": "silk",
+  "use": "sprite",
+  "frameBorder": 0,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "perlin",
+      "x": 0,
+      "y": 30,
+      "params": {
+        "scale": 4.6,
+        "scaleY": 1.2,
+        "seed": 17,
+        "octaves": 3
+      }
+    },
+    {
+      "id": 2,
+      "type": "levels",
+      "x": 225,
+      "y": 30,
+      "params": {}
+    },
+    {
+      "id": 3,
+      "type": "gradientMap",
+      "x": 450,
+      "y": 30,
+      "params": {
+        "ramp": "rgb|0,0.03,0.01,0.09;0.38,0.34,0.09,0.88;0.72,0.12,0.83,1;1,0.94,1,1|0,0;0.22,0.2;0.55,0.85;1,1",
+        "inWhite": 1,
+        "alphaGain": 1
+      }
+    },
+    {
+      "id": 4,
+      "type": "output",
+      "x": 675,
+      "y": 30,
+      "params": {}
+    }
+  ],
+  "links": [
+    {
+      "from": 1,
+      "to": 2,
+      "toPort": 0
+    },
+    {
+      "from": 2,
+      "to": 3,
+      "toPort": 0
+    },
+    {
+      "from": 3,
+      "to": 4,
+      "toPort": 0
+    }
+  ],
+  "paramLinks": []
+}
