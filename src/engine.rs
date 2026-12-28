@@ -3,13 +3,12 @@ mod output;
 mod tiling;
 
 use crate::{decode_bitmap, flag, truthy, Context, Options, Raster, Rendered};
-use graph::{render_frame, Clock, Graph};
+use graph::{render_frame, Clock, Graph, Still};
 use output::{crop, mixed_alpha, repeat_axes, thin_coverage, write_cell, Bounds, Cell, Coverage};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
-    rc::Rc,
-    sync::mpsc::sync_channel,
+    sync::{mpsc::sync_channel, Arc},
     thread,
 };
 
@@ -99,7 +98,16 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
             "Legacy motion preset metadata is preserved. Playback uses the node graph.".into(),
         );
     }
+    let context = |resolution: usize| Context {
+        width: resolution,
+        height: resolution,
+        looped,
+        wrap_x: mode != "sprite",
+        wrap_y: mode == "tiling",
+        ..Default::default()
+    };
     let render = |root: &Graph,
+                  still: Option<&Still>,
                   images: &Images,
                   i: usize,
                   resolution: usize,
@@ -121,18 +129,11 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
         } else {
             sample_frame.unwrap_or(0) as i32
         };
-        let context = Context {
-            width: resolution,
-            height: resolution,
-            looped,
-            wrap_x: mode != "sprite",
-            wrap_y: mode == "tiling",
-            ..Default::default()
-        };
         let raster = render_frame(
             root,
+            still,
             images,
-            &context,
+            &context(resolution),
             time,
             if reseed { step } else { 0 },
             warnings,
@@ -147,29 +148,31 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
                             * f64::from(*a)) as f32;
                     *out = [value, value, value, 1.0];
                 }
-                Rc::new(data)
+                Arc::new(data)
             } else {
                 raster
             }
         }))
     };
     let workers = thread::available_parallelism().map_or(1, |n| n.get().min(count));
-    // Frames do not depend on each other, so each worker renders every nth of them with a graph of its own. They are taken
-    // in order and wait for that in a queue of one, which keeps two frames a worker in memory and the output as it would be
-    // from one thread.
+    // What is the same in every frame is drawn once. Apart from that frames do not depend on each other, so each worker
+    // renders every nth of them with a graph of its own. They are taken in order and wait for that in a queue of one, which
+    // keeps two frames a worker in memory and the output as it would be from one thread.
     let each =
         |resolution: usize,
          warnings: &mut Vec<String>,
          take: &mut dyn FnMut(usize, Option<&Raster>)|
          -> Result<(), String> {
+            let still = (count > 1 && !reseed).then(|| Still::new(&root, resolution));
+            let still = still.as_ref();
             if workers == 1 {
                 for i in 0..count {
-                    let raster = render(&root, &images, i, resolution, warnings, None)?;
+                    let raster = render(&root, still, &images, i, resolution, warnings, None)?;
                     take(i, raster.as_deref());
                 }
                 return Ok(());
             }
-            let render = &render;
+            let (render, context) = (&render, &context);
             thread::scope(|scope| {
                 let mut queues = Vec::new();
                 for worker in 0..workers {
@@ -180,15 +183,18 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
                         .spawn_scoped(scope, move || {
                             let ready = Graph::build(recipe, &mut Clock::default())
                                 .and_then(|root| Ok((root, read_images(recipe)?)));
+                            if let (Some(still), Ok((root, images))) = (still, &ready) {
+                                still.draw(root, images, &context(resolution), worker, workers);
+                            }
                             for i in (worker..count).step_by(workers) {
                                 let mut notes = Vec::new();
                                 let frame = ready.as_ref().map_err(Clone::clone).and_then(
                                     |(root, images)| {
-                                        render(root, images, i, resolution, &mut notes, None)
+                                        render(root, still, images, i, resolution, &mut notes, None)
                                     },
                                 );
                                 let last = frame.is_err();
-                                let frame = frame.map(|raster| raster.map(Rc::unwrap_or_clone));
+                                let frame = frame.map(|raster| raster.map(Arc::unwrap_or_clone));
                                 if send.send((frame, notes)).is_err() || last {
                                     break;
                                 }
@@ -315,6 +321,7 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
         let mut lost_at = None;
         let _ = render(
             &root,
+            None,
             &images,
             0,
             size.min(128),

@@ -10,9 +10,11 @@ use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 const RETAINED_PIXEL_LIMIT: usize = 16_777_216;
 const WORK_LIMIT: usize = 250_000_000;
+const STILL_PIXEL_LIMIT: usize = 16_777_216;
 type Id = u64;
 type Parameters = HashMap<Id, Map<String, Value>>;
 type Driven = HashMap<Id, HashSet<String>>;
@@ -96,6 +98,14 @@ fn add_link<K: PartialEq>(
 impl<'a> Graph<'a> {
     pub fn build(graph: &'a Value, clock: &mut Clock) -> Result<Self, String> {
         Self::index(graph, &Rc::default(), clock, false)
+    }
+
+    fn sources(&self, id: Id) -> impl Iterator<Item = Id> + use<'_, 'a> {
+        let images = self.inputs.get(&id).into_iter().flatten();
+        let values = self.values.get(&id).into_iter().flatten();
+        images
+            .map(|(_, link)| link.from)
+            .chain(values.map(|(_, link)| link.from))
     }
 
     fn index(
@@ -266,8 +276,8 @@ impl Node<'_> {
 }
 
 struct BezierPorts {
-    preview: Option<Rc<Raster>>,
-    other: [OnceCell<Option<Rc<Raster>>>; 3],
+    preview: Option<Arc<Raster>>,
+    other: [OnceCell<Option<Arc<Raster>>>; 3],
     params: Value,
     context: Context,
     id: Id,
@@ -278,16 +288,16 @@ enum NodeValue {
     #[default]
     Missing,
     Scalar(f64),
-    Image(Rc<Raster>),
+    Image(Arc<Raster>),
     Bezier(Rc<BezierPorts>),
 }
 
 impl NodeValue {
     fn image(raster: Option<Raster>) -> Self {
-        raster.map_or(Self::Missing, |raster| Self::Image(Rc::new(raster)))
+        raster.map_or(Self::Missing, |raster| Self::Image(Arc::new(raster)))
     }
 
-    fn raster(&self) -> Option<&Rc<Raster>> {
+    fn raster(&self) -> Option<&Arc<Raster>> {
         match self {
             Self::Image(image) => Some(image),
             Self::Bezier(ports) => ports.preview.as_ref(),
@@ -322,7 +332,35 @@ struct Evaluation<'a> {
     lost_at: Option<String>,
 }
 
-impl Evaluation<'_> {
+impl<'a> Evaluation<'a> {
+    fn new(
+        context: &'a Context,
+        images: &'a HashMap<&'a str, Raster>,
+        warnings: &'a mut Vec<String>,
+    ) -> Self {
+        Self {
+            context,
+            images,
+            time: None,
+            seed_step: 0,
+            depth: 0,
+            work: 0,
+            retained: 0,
+            warnings,
+            unknown: Vec::new(),
+            tracing: false,
+            lost_at: None,
+        }
+    }
+
+    fn spend(&mut self, work: usize) -> Result<(), String> {
+        self.work += work;
+        if self.work > WORK_LIMIT {
+            return Err("This graph exceeds the per-frame rendering budget.".into());
+        }
+        Ok(())
+    }
+
     fn warn(&mut self, message: String) {
         if !self.warnings.contains(&message) {
             self.warnings.push(message);
@@ -356,7 +394,7 @@ impl Evaluation<'_> {
                             link.out,
                         );
                         self.node_warnings("bezierShape", ports.id, &ports.context);
-                        let raster = result?.map(Rc::new);
+                        let raster = result?.map(Arc::new);
                         let _ = cell.set(raster.clone());
                         raster
                     }
@@ -382,6 +420,7 @@ type External<'handler, 'data> =
 
 struct Scope<'a> {
     graph: &'a Graph<'a>,
+    still: Option<&'a Still>,
     overrides: Parameters,
     inherited_driven: Driven,
     path: Vec<Id>,
@@ -396,6 +435,7 @@ impl<'a> Scope<'a> {
     fn new(graph: &'a Graph<'a>) -> Self {
         Self {
             graph,
+            still: None,
             overrides: Parameters::new(),
             inherited_driven: Driven::new(),
             path: Vec::new(),
@@ -789,10 +829,7 @@ impl<'a> Scope<'a> {
         input_traits: &[Traits],
     ) -> Result<NodeValue, String> {
         let node = &self.graph.nodes[&id];
-        state.work += state.context.width * state.context.height;
-        if state.work > WORK_LIMIT {
-            return Err("This graph exceeds the per-frame rendering budget.".into());
-        }
+        state.spend(state.context.width * state.context.height)?;
         let mut context = state.context.clone();
         context.warnings = Default::default();
         context.time = state.time.unwrap_or_else(|| finite(&params["t"], 0.0));
@@ -807,7 +844,7 @@ impl<'a> Scope<'a> {
         self.traits.insert(id, traits);
         let inputs: Vec<_> = input_images
             .iter()
-            .map(|image| image.raster().map(Rc::as_ref))
+            .map(|image| image.raster().map(Arc::as_ref))
             .collect();
         let result = match node.kind {
             "uniformColor" => Ok(Some(uniform_color(&params, &context))),
@@ -820,7 +857,7 @@ impl<'a> Scope<'a> {
         state.node_warnings(node.kind, id, &context);
         if node.kind == "bezierShape" {
             return Ok(NodeValue::Bezier(Rc::new(BezierPorts {
-                preview: result?.map(Rc::new),
+                preview: result?.map(Arc::new),
                 other: Default::default(),
                 params: params.into_owned(),
                 context,
@@ -845,12 +882,58 @@ impl<'a> Scope<'a> {
         if state.depth >= 256 {
             return Err("A graph can evaluate at most 256 nested dependencies.".into());
         }
+        let slot = self.still.and_then(|still| still.slots.get(&id));
+        let mut slot = slot.map(lock);
+        if let Some(kept) = slot.as_deref().and_then(Option::as_ref) {
+            // It counts as if this frame had drawn it, so that a graph is within its budget in every frame or in none.
+            state.spend(kept.work)?;
+            for note in &kept.warnings {
+                state.warn(note.clone());
+            }
+            let value = kept
+                .raster
+                .clone()
+                .map_or(NodeValue::Missing, NodeValue::Image);
+            self.traits.insert(id, kept.traits);
+            self.skip_inputs(id, state);
+            return self.record(id, value, state);
+        }
         state.depth += 1;
         self.active.insert(id);
+        let work = state.work;
+        let before = slot.is_some().then(|| std::mem::take(state.warnings));
         let result = self.calculate(id, state, external);
         self.active.remove(&id);
         state.depth -= 1;
-        self.record(id, result?, state)
+        let notes = before.map(|before| std::mem::replace(state.warnings, before));
+        for note in notes.iter().flatten() {
+            state.warn(note.clone());
+        }
+        let value = result?;
+        if let Some(slot) = &mut slot {
+            **slot = Some(Kept {
+                raster: value.raster().cloned(),
+                traits: self.traits.get(&id).copied().unwrap_or_default(),
+                warnings: notes.unwrap_or_default(),
+                work: state.work - work,
+            });
+        }
+        drop(slot);
+        self.record(id, value, state)
+    }
+
+    /// Counts the links into a node as used, as if the node had been calculated.
+    fn skip_inputs(&mut self, id: Id, state: &mut Evaluation<'_>) {
+        for from in self.graph.sources(id) {
+            let remaining = self.uses.entry(from).or_default();
+            *remaining = remaining.saturating_sub(1);
+            if *remaining == 0 {
+                match self.memo.remove(&from) {
+                    Some(previous) => state.retained -= previous.pixel_count(),
+                    None => self.skip_inputs(from, state),
+                }
+            }
+        }
     }
 
     fn record(
@@ -904,33 +987,139 @@ impl<'a> Scope<'a> {
     }
 }
 
+/// The images of a graph that are the same in every frame, drawn once for all of them. Only those that something moving
+/// uses are kept, up to a number of pixels.
+pub(super) struct Still {
+    slots: HashMap<Id, Slot>,
+}
+type Slot = Mutex<Option<Kept>>;
+
+struct Kept {
+    raster: Option<Arc<Raster>>,
+    traits: Traits,
+    warnings: Vec<String>,
+    work: usize,
+}
+
+fn lock(slot: &Slot) -> MutexGuard<'_, Option<Kept>> {
+    slot.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Still {
+    pub fn new(graph: &Graph<'_>, resolution: usize) -> Self {
+        let mut reached = HashSet::new();
+        let mut open: Vec<_> = graph.end.into_iter().collect();
+        while let Some(id) = open.pop() {
+            if reached.insert(id) {
+                open.extend(graph.sources(id));
+            }
+        }
+        // From the sources on: a node is still when all that it reads is. Nodes in a cycle never get their turn.
+        let mut waiting: HashMap<Id, usize> = HashMap::new();
+        let mut readers: HashMap<Id, Vec<Id>> = HashMap::new();
+        for &id in &reached {
+            for from in graph.sources(id) {
+                *waiting.entry(id).or_default() += 1;
+                readers.entry(from).or_default().push(id);
+            }
+        }
+        let mut ready: Vec<_> = reached
+            .iter()
+            .copied()
+            .filter(|id| !waiting.contains_key(id))
+            .collect();
+        let mut still = HashSet::new();
+        while let Some(id) = ready.pop() {
+            let node = &graph.nodes[&id];
+            if node.child.is_none()
+                && node.kind != "time"
+                && !node.definition.is_null()
+                && node.field("t").is_none()
+                && graph.sources(id).all(|from| still.contains(&from))
+            {
+                still.insert(id);
+            }
+            for &reader in readers.get(&id).into_iter().flatten() {
+                let left = waiting.get_mut(&reader).expect("counted link");
+                *left -= 1;
+                if *left == 0 {
+                    ready.push(reader);
+                }
+            }
+        }
+        let mut kept: Vec<_> = still
+            .iter()
+            .copied()
+            .filter(|id| {
+                !matches!(
+                    graph.nodes[id].kind,
+                    "bezierShape" | "mapRange" | "pulse" | "valueMath" | "output"
+                ) && readers
+                    .get(id)
+                    .is_some_and(|readers| readers.iter().any(|reader| !still.contains(reader)))
+            })
+            .collect();
+        kept.sort_unstable();
+        kept.truncate(STILL_PIXEL_LIMIT / (resolution * resolution));
+        Self {
+            slots: kept.into_iter().map(|id| (id, Slot::default())).collect(),
+        }
+    }
+
+    /// Draws what nobody else is drawing yet. The workers start at different images, so that they share the work.
+    pub fn draw(
+        &self,
+        graph: &Graph<'_>,
+        images: &HashMap<&str, Raster>,
+        context: &Context,
+        worker: usize,
+        workers: usize,
+    ) {
+        let mut ids: Vec<_> = self.slots.keys().copied().collect();
+        ids.sort_unstable();
+        let start = worker * ids.len() / workers;
+        ids.rotate_left(start);
+        for id in ids {
+            let free = self.slots[&id].try_lock().is_ok_and(|slot| slot.is_none());
+            if free {
+                // An error comes back in the frame that reads the image, where it is reported.
+                let mut warnings = Vec::new();
+                let mut state = Evaluation::new(context, images, &mut warnings);
+                let _ = evaluate(graph, Some(self), id, &mut state);
+            }
+        }
+    }
+}
+
+fn evaluate<'data>(
+    graph: &Graph<'_>,
+    still: Option<&Still>,
+    target: Id,
+    state: &mut Evaluation<'data>,
+) -> Result<NodeValue, String> {
+    let mut scope = Scope::new(graph);
+    scope.still = still;
+    scope.read(target, state, &mut |_, _| {
+        Ok((NodeValue::Missing, Traits::default()))
+    })
+}
+
 pub(super) fn render_frame(
     graph: &Graph<'_>,
+    still: Option<&Still>,
     images: &HashMap<&str, Raster>,
     context: &Context,
     time: Option<f64>,
     seed_step: i32,
     warnings: &mut Vec<String>,
     trace: Option<&mut Option<String>>,
-) -> Result<Option<Rc<Raster>>, String> {
+) -> Result<Option<Arc<Raster>>, String> {
     let target = graph.end.ok_or("Output node is missing.")?;
-    let mut state = Evaluation {
-        context,
-        images,
-        time,
-        seed_step,
-        depth: 0,
-        work: 0,
-        retained: 0,
-        warnings,
-        unknown: Vec::new(),
-        tracing: trace.is_some(),
-        lost_at: None,
-    };
-    let mut scope = Scope::new(graph);
-    let result = scope.read(target, &mut state, &mut |_, _| {
-        Ok((NodeValue::Missing, Traits::default()))
-    });
+    let mut state = Evaluation::new(context, images, warnings);
+    state.time = time;
+    state.seed_step = seed_step;
+    state.tracing = trace.is_some();
+    let result = evaluate(graph, still, target, &mut state);
     let mut errors: Vec<_> = result.as_ref().err().cloned().into_iter().collect();
     errors.extend(
         state

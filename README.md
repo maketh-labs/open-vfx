@@ -25,7 +25,7 @@ openvfx render effect.json --size 128 --cols 4 --rows 4 --out effect.png
 
 This renders 16 frames of 128 × 128 pixels into a 512 × 512 sprite sheet. Edit the recipe and rerun the last two commands to try a different effect. Recipes support `//` line comments.
 
-Without `--frames`, a sheet has one frame in every cell. With it, a clip of any length gets the grid it needs: `--frames 14` renders 14 frames into a 4 × 4 sheet and leaves the last two cells empty. Frames render in parallel, one worker for each processor.
+Without `--frames`, a sheet has one frame in every cell. With it, a clip of any length gets the grid it needs: `--frames 14` renders 14 frames into a 4 × 4 sheet and leaves the last two cells empty. Frames render in parallel, one worker for each processor, and what does not change from frame to frame is drawn once.
 
 `openvfx nodes <type>` says what a node does and what each of its parameters means, with units and what 0 stands for.
 

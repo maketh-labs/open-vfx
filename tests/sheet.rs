@@ -12,6 +12,36 @@ fn corona() -> Value {
     recipe
 }
 
+/// A sheet draws what does not change once for all its frames, a frame on its own draws everything.
+#[test]
+fn what_stands_still_is_drawn_once_and_looks_the_same() {
+    for preset in presets::list().unwrap().as_array().unwrap() {
+        let mut recipe = presets::load(preset["id"].as_str().unwrap()).unwrap();
+        recipe["frameBorder"] = 0.into();
+        let sheet = Options {
+            size: 24,
+            cols: 3,
+            // it would take colour from the cells next to an empty pixel
+            dilate: false,
+            ..Options::default()
+        };
+        let image = render(&recipe, &sheet, "recipe").unwrap();
+        for i in 0..3 {
+            let one = Options {
+                cols: 1,
+                frame: Some(i),
+                frames: Some(3),
+                ..sheet
+            };
+            let one = render(&recipe, &one, "recipe").unwrap();
+            for y in 0..24 {
+                let at = (y * 72 + i * 24) * 4;
+                assert_eq!(image.pixels[at..at + 96], one.pixels[y * 96..][..96]);
+            }
+        }
+    }
+}
+
 /// A disc that grows with time: nothing at the start, wider than the frame at the end.
 fn disc(looped: bool, to: f64) -> Value {
     json!({"version":4.6,"use":"sprite","frameBorder":0,"loop":looped,
