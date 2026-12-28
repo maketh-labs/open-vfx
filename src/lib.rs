@@ -9,12 +9,15 @@ mod image;
 mod migration;
 pub mod presets;
 pub mod recipe;
+pub mod sheet;
 
 pub struct Options {
     pub size: usize,
     pub cols: usize,
     pub rows: usize,
+    /// One frame out of `frames`, on its own.
     pub frame: Option<usize>,
+    /// How many frames the clip has. In a sheet, `None` is one for every cell.
     pub frames: Option<usize>,
     pub square: bool,
     pub gray: bool,
@@ -223,6 +226,8 @@ pub fn render(graph: &Value, options: &Options, profile: &str) -> Result<Rendere
     match (options.frame, options.frames) {
         (None, None) => (),
         (Some(f), Some(n)) if f < n && n <= 1024 && options.cols == 1 && options.rows == 1 => (),
+        (None, Some(n)) if (1..=options.cols * options.rows).contains(&n) => (),
+        (None, _) => return Err("The grid has fewer cells than frames.".into()),
         _ => return Err("Use a single cell and 0 ≤ frame < frames ≤ 1024.".into()),
     }
     recipe::check_structure(graph)
@@ -236,4 +241,4 @@ pub fn render(graph: &Value, options: &Options, profile: &str) -> Result<Rendere
     migration::migrate(&mut graph);
     engine::render(&graph, options)
 }
-pub use image::{extract_recipe, read_png};
+pub use image::{extract_recipe, read_picture, read_png};

@@ -84,8 +84,10 @@ pub fn encode_png(
     if profile == "builtin-ramps" {
         tag["openvfxProfile"] = profile.into()
     }
-    if let (Some(frame), Some(frames)) = (options.frame, options.frames) {
-        tag["openvfxFrame"] = frame.into();
+    if let Some(frame) = options.frame {
+        tag["openvfxFrame"] = frame.into()
+    }
+    if let Some(frames) = options.frames {
         tag["openvfxFrames"] = frames.into()
     }
     let text = tag.to_string();
@@ -121,6 +123,14 @@ pub fn encode_png(
 /// Return dimensions and straight 8-bit RGBA, including color under zero alpha.
 pub fn read_png(data: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
     decode_png(data, u32::MAX, 33_554_432)
+}
+/// Read a PNG or a JPEG, whichever it is, as straight 8-bit RGBA.
+pub fn read_picture(data: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
+    if data.starts_with(&[0xff, 0xd8]) {
+        read_jpeg(data)
+    } else {
+        read_png(data)
+    }
 }
 fn decode_png(data: &[u8], side: u32, pixels: u64) -> Result<(usize, usize, Vec<u8>), String> {
     let mut decoder = Decoder::new(data);

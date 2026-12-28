@@ -6,10 +6,18 @@ use crate::{decode_bitmap, flag, truthy, Context, Options, Raster, Rendered};
 use graph::{render_frame, Clock, Graph};
 use output::{crop, mixed_alpha, repeat_axes, thin_coverage, write_cell, Bounds, Cell, Coverage};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    rc::Rc,
+    sync::mpsc::sync_channel,
+    thread,
+};
 
 const ATLAS_PIXEL_LIMIT: usize = 33_554_432;
 const IMAGE_PIXEL_LIMIT: usize = 4_194_304;
+const WORKER_STACK: usize = 8 * 1024 * 1024;
+
+type Images<'a> = HashMap<&'a str, Raster>;
 
 pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
     let mut clock = Clock::default();
@@ -33,8 +41,10 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
     {
         return Err("Invalid resolution, frame grid, or preview target.".into());
     }
-    let count = cols * rows;
-    let sheet = count > 1;
+    let cells = cols * rows;
+    let sheet = cells > 1;
+    // A sheet has a frame in every cell unless it is told how many there are: the cells after them stay empty.
+    let count = if sheet { frames.unwrap_or(cells) } else { 1 };
     let packed = square && cols != rows;
     let (width, height) = if sheet {
         if square {
@@ -52,7 +62,7 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
             _ => (size, size),
         }
     };
-    if width * height > ATLAS_PIXEL_LIMIT || count * size * size > ATLAS_PIXEL_LIMIT * 2 {
+    if width * height > ATLAS_PIXEL_LIMIT || cells * size * size > ATLAS_PIXEL_LIMIT * 2 {
         return Err("The requested sprite sheet exceeds the rendering pixel budget.".into());
     }
     if width < cols || height < rows {
@@ -89,7 +99,12 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
             "Legacy motion preset metadata is preserved. Playback uses the node graph.".into(),
         );
     }
-    let render = |i, resolution, warnings: &mut Vec<String>, trace: Option<&mut Option<String>>| {
+    let render = |root: &Graph,
+                  images: &Images,
+                  i: usize,
+                  resolution: usize,
+                  warnings: &mut Vec<String>,
+                  trace: Option<&mut Option<String>>| {
         let sample_frame = if sheet { Some(i) } else { frame };
         let sample_frames = if sheet { count } else { frames.unwrap_or(1) };
         let time = sample_frame.map(|i| {
@@ -115,8 +130,8 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
             ..Default::default()
         };
         let raster = render_frame(
-            &root,
-            &images,
+            root,
+            images,
             &context,
             time,
             if reseed { step } else { 0 },
@@ -132,19 +147,76 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
                             * f64::from(*a)) as f32;
                     *out = [value, value, value, 1.0];
                 }
-                std::rc::Rc::new(data)
+                Rc::new(data)
             } else {
                 raster
             }
         }))
     };
+    let workers = thread::available_parallelism().map_or(1, |n| n.get().min(count));
+    // Frames do not depend on each other, so each worker renders every nth of them with a graph of its own. They are taken
+    // in order and wait for that in a queue of one, which keeps two frames a worker in memory and the output as it would be
+    // from one thread.
+    let each =
+        |resolution: usize,
+         warnings: &mut Vec<String>,
+         take: &mut dyn FnMut(usize, Option<&Raster>)|
+         -> Result<(), String> {
+            if workers == 1 {
+                for i in 0..count {
+                    let raster = render(&root, &images, i, resolution, warnings, None)?;
+                    take(i, raster.as_deref());
+                }
+                return Ok(());
+            }
+            let render = &render;
+            thread::scope(|scope| {
+                let mut queues = Vec::new();
+                for worker in 0..workers {
+                    let (send, receive) = sync_channel(1);
+                    queues.push(receive);
+                    thread::Builder::new()
+                        .stack_size(WORKER_STACK)
+                        .spawn_scoped(scope, move || {
+                            let ready = Graph::build(recipe, &mut Clock::default())
+                                .and_then(|root| Ok((root, read_images(recipe)?)));
+                            for i in (worker..count).step_by(workers) {
+                                let mut notes = Vec::new();
+                                let frame = ready.as_ref().map_err(Clone::clone).and_then(
+                                    |(root, images)| {
+                                        render(root, images, i, resolution, &mut notes, None)
+                                    },
+                                );
+                                let last = frame.is_err();
+                                let frame = frame.map(|raster| raster.map(Rc::unwrap_or_clone));
+                                if send.send((frame, notes)).is_err() || last {
+                                    break;
+                                }
+                            }
+                        })
+                        .map_err(|e| e.to_string())?;
+                }
+                for i in 0..count {
+                    let (frame, notes) = queues[i % workers]
+                        .recv()
+                        .map_err(|_| "A render worker stopped.")?;
+                    for note in notes {
+                        if !warnings.contains(&note) {
+                            warnings.push(note);
+                        }
+                    }
+                    take(i, frame?.as_ref());
+                }
+                Ok(())
+            })
+        };
 
     let crop_bounds = if packed {
         let probe = (size / 4).max(64);
         let (mut left, mut top, mut right, mut bottom) = (probe, probe, 0, 0);
-        for i in 0..count {
-            let Some(raster) = render(i, probe, &mut warnings, None)? else {
-                continue;
+        each(probe, &mut warnings, &mut |_, raster| {
+            let Some(raster) = raster else {
+                return;
             };
             let channel = if raster.gray { 0 } else { 3 };
             for (at, pixel) in raster.pixels.iter().enumerate() {
@@ -156,7 +228,7 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
                     bottom = bottom.max(y + 1);
                 }
             }
-        }
+        })?;
         if right == 0 {
             None
         } else {
@@ -197,13 +269,11 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
     } else {
         0
     };
-    for i in 0..count {
-        let raster = render(i, size, &mut warnings, None)?;
+    each(size, &mut warnings, &mut |i, raster| {
         let cropped = raster
-            .as_deref()
             .zip(crop_bounds)
             .map(|(raster, bounds)| crop(raster, bounds));
-        let raster = cropped.as_ref().or(raster.as_deref());
+        let raster = cropped.as_ref().or(raster);
         if all_thin {
             let coverage = raster.map(thin_coverage);
             all_thin = matches!(coverage, Some(Coverage::Empty | Coverage::Thin));
@@ -240,10 +310,17 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
                 },
             );
         }
-    }
+    })?;
     if all_thin {
         let mut lost_at = None;
-        let _ = render(0, size.min(128), &mut Vec::new(), Some(&mut lost_at));
+        let _ = render(
+            &root,
+            &images,
+            0,
+            size.min(128),
+            &mut Vec::new(),
+            Some(&mut lost_at),
+        );
         let state = if any_visible {
             "Nearly empty output"
         } else {
@@ -261,7 +338,7 @@ pub fn render(recipe: &Value, options: &Options) -> Result<Rendered, String> {
     })
 }
 
-fn read_images(recipe: &Value) -> Result<HashMap<&str, Raster>, String> {
+fn read_images(recipe: &Value) -> Result<Images<'_>, String> {
     fn visit<'a>(recipe: &'a Value, seen: &mut HashSet<&'a str>, keys: &mut Vec<&'a str>) {
         for node in graph::list(&recipe["nodes"]) {
             if matches!(node["type"].as_str(), Some("bitmap" | "image")) {
